@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Teacher Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        button { padding: 10px 20px; margin: 10px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .log { background: #f8f9fa; padding: 10px; margin: 10px 0; border-radius: 5px; font-family: monospace; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h1>Quick Teacher Test</h1>
+    <button onclick="runQuickTest()">🚀 Run Quick Test</button>
+    <button onclick="clearLog()">🧹 Clear Log</button>
+    <div id="log" class="log"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3001/api';
+        let log = '';
+
+        function addLog(message) {
+            log += message + '\n';
+            document.getElementById('log').textContent = log;
+        }
+
+        function clearLog() {
+            log = '';
+            document.getElementById('log').textContent = '';
+        }
+
+        async function runQuickTest() {
+            clearLog();
+            addLog('🧪 Starting Quick Teacher Test...\n');
+
+            try {
+                // 1. Login as admin and add student
+                addLog('1️⃣ Admin login and add student...');
+                const adminLogin = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: 'admin', password: 'admin123' })
+                });
+                const adminData = await adminLogin.json();
+                if (!adminData.success) throw new Error('Admin login failed');
+
+                // Get teacher info
+                const usersResp = await fetch(`${API_BASE_URL}/users`, {
+                    headers: { 'Authorization': `Bearer ${adminData.data.token}` }
+                });
+                const usersData = await usersResp.json();
+                const teacher1 = usersData.data?.find(u => u.username === 'teacher1');
+                const teacherClass = teacher1?.assigned_class;
+                addLog(`✅ Teacher class: ${teacherClass}`);
+
+                // Add student
+                const timestamp = Date.now().toString().slice(-4);
+                const newStudent = {
+                    nis: `QT${timestamp}`,
+                    nama: `Quick Test ${timestamp}`,
+                    kelas: teacherClass,
+                    tahunAjaran: '2024/2025'
+                };
+
+                const addResp = await fetch(`${API_BASE_URL}/students`, {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${adminData.data.token}`,
+                        'Content-Type': 'application/json' 
+                    },
+                    body: JSON.stringify(newStudent)
+                });
+                const addData = await addResp.json();
+                if (addData.success) {
+                    addLog(`✅ Student added: ${newStudent.nama}`);
+                } else {
+                    addLog(`❌ Failed to add student: ${addData.error?.message}`);
+                }
+
+                // 2. Login as teacher and check students
+                addLog('\n2️⃣ Teacher login and check students...');
+                const teacherLogin = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: 'teacher1', password: 'teacher123' })
+                });
+                const teacherData = await teacherLogin.json();
+                if (!teacherData.success) throw new Error('Teacher login failed');
+
+                const studentsResp = await fetch(`${API_BASE_URL}/students`, {
+                    headers: { 'Authorization': `Bearer ${teacherData.data.token}` }
+                });
+                const studentsData = await studentsResp.json();
+                addLog(`✅ Teacher sees ${studentsData.data?.length || 0} students`);
+
+                // Check if new student is visible
+                const foundStudent = studentsData.data?.find(s => s.nis === newStudent.nis);
+                if (foundStudent) {
+                    addLog(`✅ SUCCESS: New student "${foundStudent.nama}" is visible!`);
+                } else {
+                    addLog('❌ FAILED: New student not visible to teacher');
+                }
+
+                addLog('\n🎉 Quick test completed!');
+
+            } catch (error) {
+                addLog(`❌ Error: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>

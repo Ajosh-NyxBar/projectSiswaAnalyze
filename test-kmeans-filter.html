@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test K-Means Clustering Filter</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .log { background: #f5f5f5; padding: 10px; border-radius: 5px; margin: 10px 0; }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        .warning { color: orange; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        .student-list { max-height: 400px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin: 10px 0; }
+        .student-item { padding: 5px; border-bottom: 1px solid #eee; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Test K-Means Clustering Class Filter</h1>
+    <button onclick="testTeacherKMeans()">Test Teacher K-Means</button>
+    <button onclick="testAdminKMeans()">Test Admin K-Means</button>
+    <button onclick="clearLog()">Clear Log</button>
+    
+    <div id="log"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3001/api';
+        
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const p = document.createElement('div');
+            p.className = `log ${type}`;
+            p.innerHTML = message;
+            logDiv.appendChild(p);
+            console.log(message);
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        async function testTeacherKMeans() {
+            try {
+                log('🔄 Starting Teacher K-Means Test...', 'info');
+                
+                // Test 1: Login as teacher1
+                log('<br>1️⃣ Testing teacher1 login...', 'info');
+                const teacherLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: 'teacher1',
+                        password: 'teacher123'
+                    })
+                });
+                
+                const teacherLoginData = await teacherLoginResponse.json();
+                if (!teacherLoginData.success) {
+                    throw new Error('Teacher login failed: ' + teacherLoginData.error?.message);
+                }
+                
+                log('✅ Teacher login successful', 'success');
+                log(`👤 User: ${teacherLoginData.data.user.username} (${teacherLoginData.data.user.role})`, 'info');
+                log(`🏫 Assigned Class: ${teacherLoginData.data.user.assigned_class}`, 'info');
+                
+                const teacherToken = teacherLoginData.data.token;
+                const teacherClass = teacherLoginData.data.user.assigned_class;
+                
+                // Test 2: K-Means Clustering for teacher
+                log('<br>2️⃣ Testing K-Means Clustering for teacher...', 'info');
+                const kmeansResponse = await fetch(`${API_BASE_URL}/analytics/kmeans-clustering?k=3`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const kmeansData = await kmeansResponse.json();
+                if (!kmeansData.success) {
+                    throw new Error('Failed to get K-Means analysis: ' + kmeansData.error?.message);
+                }
+                
+                log(`✅ K-Means Analysis received`, 'success');
+                log(`📊 Total students in K-Means analysis: ${kmeansData.data?.data?.length || 0}`, 'info');
+                
+                if (kmeansData.data?.data && kmeansData.data.data.length > 0) {
+                    // Check if all students are from teacher's class
+                    const allStudents = kmeansData.data.data;
+                    const studentsFromOtherClasses = allStudents.filter(s => s.kelas !== teacherClass);
+                    
+                    if (studentsFromOtherClasses.length === 0) {
+                        log(`✅ K-Means Analysis: All ${allStudents.length} students belong to teacher's class (${teacherClass})`, 'success');
+                    } else {
+                        log(`❌ K-Means Analysis: Found ${studentsFromOtherClasses.length} students from other classes`, 'error');
+                        log('<div class="student-list"><strong>Students from other classes:</strong>', 'error');
+                        studentsFromOtherClasses.forEach(s => {
+                            log(`<div class="student-item">- ${s.nama} (${s.nis}) from class ${s.kelas} - Cluster: ${s.clusterLabel}</div>`, 'error');
+                        });
+                        log('</div>', 'error');
+                    }
+                    
+                    // Show clustering summary
+                    if (kmeansData.data.summary) {
+                        log('<br>📈 K-Means Clustering Summary:', 'info');
+                        log(`   - Berprestasi: ${kmeansData.data.summary.berprestasi} siswa`, 'info');
+                        log(`   - Cukup: ${kmeansData.data.summary.cukup} siswa`, 'info');
+                        log(`   - Perlu Perhatian: ${kmeansData.data.summary.perluPerhatian} siswa`, 'info');
+                    }
+                    
+                    // Show all students in clustering
+                    log('<br>👥 All students in K-Means clustering:', 'info');
+                    log('<div class="student-list">', 'info');
+                    allStudents.forEach((student, index) => {
+                        const clusterColor = student.clusterLabel === 'Berprestasi' ? 'green' : 
+                                           student.clusterLabel === 'Cukup' ? 'orange' : 'red';
+                        log(`<div class="student-item" style="color: ${clusterColor};">${index + 1}. ${student.nama} (${student.nis}) - Kelas: ${student.kelas} - Cluster: ${student.clusterLabel}</div>`, 'info');
+                    });
+                    log('</div>', 'info');
+                    
+                    // Check class consistency
+                    const uniqueClasses = [...new Set(allStudents.map(s => s.kelas))];
+                    if (uniqueClasses.length === 1 && uniqueClasses[0] === teacherClass) {
+                        log(`✅ Perfect! All students are from ${teacherClass}`, 'success');
+                    } else {
+                        log(`❌ Class Filter Failed! Found classes: ${uniqueClasses.join(', ')}`, 'error');
+                    }
+                } else {
+                    log('⚠️  No students found in K-Means clustering', 'warning');
+                }
+                
+                log('<br>🎉 Teacher K-Means Test completed!', 'success');
+                
+            } catch (error) {
+                log(`❌ Teacher K-Means Test failed: ${error.message}`, 'error');
+                console.error('Full error:', error);
+            }
+        }
+        
+        async function testAdminKMeans() {
+            try {
+                log('🔄 Starting Admin K-Means Test...', 'info');
+                
+                // Test 1: Login as admin
+                log('<br>1️⃣ Testing admin login...', 'info');
+                const adminLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: 'admin',
+                        password: 'admin123'
+                    })
+                });
+                
+                const adminLoginData = await adminLoginResponse.json();
+                if (!adminLoginData.success) {
+                    throw new Error('Admin login failed: ' + adminLoginData.error?.message);
+                }
+                
+                log('✅ Admin login successful', 'success');
+                log(`👤 User: ${adminLoginData.data.user.username} (${adminLoginData.data.user.role})`, 'info');
+                
+                const adminToken = adminLoginData.data.token;
+                
+                // Test 2: K-Means Clustering for admin (should see all classes)
+                log('<br>2️⃣ Testing K-Means Clustering for admin...', 'info');
+                const kmeansResponse = await fetch(`${API_BASE_URL}/analytics/kmeans-clustering?k=3`, {
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const kmeansData = await kmeansResponse.json();
+                if (!kmeansData.success) {
+                    throw new Error('Failed to get K-Means analysis: ' + kmeansData.error?.message);
+                }
+                
+                log(`✅ K-Means Analysis received`, 'success');
+                log(`📊 Total students in K-Means analysis: ${kmeansData.data?.data?.length || 0}`, 'info');
+                
+                if (kmeansData.data?.data && kmeansData.data.data.length > 0) {
+                    // Count classes for admin
+                    const allStudents = kmeansData.data.data;
+                    const uniqueClasses = [...new Set(allStudents.map(s => s.kelas))];
+                    log(`🏫 Classes found in K-Means analysis: ${uniqueClasses.join(', ')}`, 'info');
+                    log(`📊 Total classes: ${uniqueClasses.length}`, 'info');
+                    
+                    // Show class distribution
+                    uniqueClasses.forEach(kelas => {
+                        const studentsInClass = allStudents.filter(s => s.kelas === kelas);
+                        log(`   - ${kelas}: ${studentsInClass.length} siswa`, 'info');
+                    });
+                    
+                    if (uniqueClasses.length > 1) {
+                        log('✅ Good! Admin can see students from multiple classes', 'success');
+                    } else {
+                        log('⚠️  Admin sees only one class - might be data limitation', 'warning');
+                    }
+                }
+                
+                log('<br>🎉 Admin K-Means Test completed!', 'success');
+                
+            } catch (error) {
+                log(`❌ Admin K-Means Test failed: ${error.message}`, 'error');
+                console.error('Full error:', error);
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Teacher Student Access</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .log { background: #f5f5f5; padding: 10px; border-radius: 5px; margin: 10px 0; }
+        .success { color: green; }
+        .error { color: red; }
+        .info { color: blue; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>🧪 Test Teacher Student Access</h1>
+    <button onclick="testLogin()">Test Login & Student Access</button>
+    <button onclick="clearLog()">Clear Log</button>
+    
+    <div id="log"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3001/api';
+        
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const p = document.createElement('div');
+            p.className = `log ${type}`;
+            p.innerHTML = message;
+            logDiv.appendChild(p);
+            console.log(message);
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        async function testLogin() {
+            try {
+                log('🔄 Starting test...', 'info');
+                
+                // Test 1: Login as teacher1
+                log('<br>1️⃣ Testing teacher1 login...', 'info');
+                const teacherLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: 'teacher1',
+                        password: 'teacher123'
+                    })
+                });
+                
+                const teacherLoginData = await teacherLoginResponse.json();
+                if (!teacherLoginData.success) {
+                    throw new Error('Teacher login failed: ' + teacherLoginData.error?.message);
+                }
+                
+                log('✅ Teacher login successful', 'success');
+                log(`👤 User: ${teacherLoginData.data.user.username} (${teacherLoginData.data.user.role})`, 'info');
+                log(`🏫 Assigned Class: ${teacherLoginData.data.user.assigned_class}`, 'info');
+                
+                const teacherToken = teacherLoginData.data.token;
+                
+                // Test 2: Get students as teacher (should be filtered)
+                log('<br>2️⃣ Getting students as teacher...', 'info');
+                const studentsResponse = await fetch(`${API_BASE_URL}/students`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const studentsData = await studentsResponse.json();
+                if (!studentsData.success) {
+                    throw new Error('Failed to get students: ' + studentsData.error?.message);
+                }
+                
+                log(`✅ Students response received`, 'success');
+                log(`📊 Total students for teacher: ${studentsData.data?.length || 0}`, 'info');
+                
+                if (studentsData.data && studentsData.data.length > 0) {
+                    log('<br>👥 Students for this teacher:', 'info');
+                    studentsData.data.forEach((student, index) => {
+                        log(`   ${index + 1}. ${student.nama} (${student.nis}) - Kelas: ${student.kelas}`, 'info');
+                    });
+                    
+                    // Check if all students are from the same class as teacher
+                    const teacherClass = teacherLoginData.data.user.assigned_class;
+                    const wrongClassStudents = studentsData.data.filter(s => s.kelas !== teacherClass);
+                    
+                    if (wrongClassStudents.length === 0) {
+                        log(`✅ All students belong to teacher's class (${teacherClass})`, 'success');
+                    } else {
+                        log(`❌ Found ${wrongClassStudents.length} students from other classes`, 'error');
+                        wrongClassStudents.forEach(s => {
+                            log(`   - ${s.nama} from class ${s.kelas}`, 'error');
+                        });
+                    }
+                } else {
+                    log('⚠️  No students found for this teacher', 'error');
+                }
+                
+                // Test 3: Compare with admin view
+                log('<br>3️⃣ Comparing with admin view...', 'info');
+                const adminLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: 'admin',
+                        password: 'admin123'
+                    })
+                });
+                
+                const adminLoginData = await adminLoginResponse.json();
+                if (adminLoginData.success) {
+                    const adminToken = adminLoginData.data.token;
+                    
+                    const adminStudentsResponse = await fetch(`${API_BASE_URL}/students`, {
+                        headers: {
+                            'Authorization': `Bearer ${adminToken}`,
+                            'Content-Type': 'application/json'
+                        }
+                    });
+                    
+                    const adminStudentsData = await adminStudentsResponse.json();
+                    if (adminStudentsData.success) {
+                        log(`📊 Total students (admin view): ${adminStudentsData.data?.length || 0}`, 'info');
+                        
+                        const teacherClass = teacherLoginData.data.user.assigned_class;
+                        const classStudents = adminStudentsData.data?.filter(s => s.kelas === teacherClass) || [];
+                        log(`📊 Students in ${teacherClass} (admin view): ${classStudents.length}`, 'info');
+                        
+                        if (classStudents.length === (studentsData.data?.length || 0)) {
+                            log('✅ Teacher and admin views match!', 'success');
+                        } else {
+                            log('❌ Teacher and admin views do not match!', 'error');
+                        }
+                    }
+                }
+                
+                log('<br>🎉 Test completed!', 'success');
+                
+            } catch (error) {
+                log(`❌ Test failed: ${error.message}`, 'error');
+                console.error('Full error:', error);
+            }
+        }
+    </script>
+</body>
+</html>

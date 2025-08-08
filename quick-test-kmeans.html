@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Test - K-Means Filter</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { text-align: center; margin-bottom: 30px; }
+        .test-section { margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 8px; }
+        .success { background: #e8f5e8; border-color: #4caf50; }
+        .info { background: #e3f2fd; border-color: #2196f3; }
+        .warning { background: #fff3e0; border-color: #ff9800; }
+        button { padding: 12px 24px; margin: 10px; background: #2196f3; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #1976d2; }
+        .result { margin-top: 15px; padding: 10px; background: #f9f9f9; border-radius: 5px; font-family: monospace; }
+        .badge { display: inline-block; padding: 4px 8px; background: #9c27b0; color: white; border-radius: 4px; font-size: 12px; margin-left: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔀 Quick Test: K-Means Filter Kelas Guru</h1>
+            <p>Verifikasi bahwa K-Means Clustering hanya menampilkan siswa dari kelas yang diampu guru</p>
+        </div>
+
+        <div class="test-section info">
+            <h3>📋 Test Scenario</h3>
+            <p><strong>Goal:</strong> Memastikan K-Means Analytics terbatas per kelas guru</p>
+            <p><strong>Login:</strong> teacher1 (Kelas X-A)</p>
+            <p><strong>Expected:</strong> Hanya siswa kelas X-A yang muncul dalam clustering</p>
+        </div>
+
+        <div class="test-section">
+            <h3>🧪 Test Actions</h3>
+            <button onclick="testKMeansFilter()">🔀 Test K-Means Filter</button>
+            <button onclick="compareWithSAW()">🎯 Compare with SAW</button>
+            <button onclick="testAdminView()">👨‍💼 Test Admin View</button>
+            <button onclick="clearResults()">🗑️ Clear Results</button>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3001/api';
+        let teacherToken = null;
+        let adminToken = null;
+
+        function addResult(title, content, type = 'info') {
+            const resultsDiv = document.getElementById('results');
+            const section = document.createElement('div');
+            section.className = `test-section ${type}`;
+            section.innerHTML = `
+                <h3>${title}</h3>
+                <div class="result">${content}</div>
+            `;
+            resultsDiv.appendChild(section);
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+
+        async function login(username, password) {
+            const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            return await response.json();
+        }
+
+        async function testKMeansFilter() {
+            try {
+                // Login as teacher
+                const loginResult = await login('teacher1', 'teacher123');
+                if (!loginResult.success) {
+                    throw new Error('Teacher login failed');
+                }
+
+                teacherToken = loginResult.data.token;
+                const teacherClass = loginResult.data.user.assigned_class;
+
+                addResult('✅ Teacher Login Success', `
+                    User: ${loginResult.data.user.username}<br>
+                    Role: ${loginResult.data.user.role}<br>
+                    Assigned Class: <span class="badge">${teacherClass}</span>
+                `, 'success');
+
+                // Test K-Means Analysis
+                const kmeansResponse = await fetch(`${API_BASE_URL}/analytics/kmeans-clustering`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const kmeansData = await kmeansResponse.json();
+                
+                if (kmeansData.success && kmeansData.data?.data) {
+                    const students = kmeansData.data.data;
+                    const classes = [...new Set(students.map(s => s.kelas))];
+                    const isFiltered = classes.length === 1 && classes[0] === teacherClass;
+
+                    addResult('🔀 K-Means Analysis Result', `
+                        Total Students: ${students.length}<br>
+                        Classes Found: ${classes.join(', ')}<br>
+                        Filter Status: ${isFiltered ? '✅ CORRECTLY FILTERED' : '❌ NOT FILTERED'}<br>
+                        Expected Class: ${teacherClass}<br>
+                        <br>
+                        Clustering Summary:<br>
+                        - Berprestasi: ${kmeansData.data.summary?.berprestasi || 0}<br>
+                        - Cukup: ${kmeansData.data.summary?.cukup || 0}<br>
+                        - Perlu Perhatian: ${kmeansData.data.summary?.perluPerhatian || 0}
+                    `, isFiltered ? 'success' : 'warning');
+                } else {
+                    addResult('⚠️ K-Means Analysis', 'No data returned or error occurred', 'warning');
+                }
+
+            } catch (error) {
+                addResult('❌ Test Failed', `Error: ${error.message}`, 'warning');
+            }
+        }
+
+        async function compareWithSAW() {
+            try {
+                if (!teacherToken) {
+                    const loginResult = await login('teacher1', 'teacher123');
+                    teacherToken = loginResult.data.token;
+                }
+
+                // Test SAW Analysis
+                const sawResponse = await fetch(`${API_BASE_URL}/analytics/saw-analysis`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const sawData = await sawResponse.json();
+
+                // Test K-Means Analysis
+                const kmeansResponse = await fetch(`${API_BASE_URL}/analytics/kmeans-clustering`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const kmeansData = await kmeansResponse.json();
+
+                const sawStudents = sawData.data?.data?.length || 0;
+                const kmeansStudents = kmeansData.data?.data?.length || 0;
+                const isConsistent = sawStudents === kmeansStudents;
+
+                addResult('🔄 SAW vs K-Means Comparison', `
+                    SAW Analysis Students: ${sawStudents}<br>
+                    K-Means Analysis Students: ${kmeansStudents}<br>
+                    Consistency: ${isConsistent ? '✅ CONSISTENT' : '❌ INCONSISTENT'}<br>
+                    <br>
+                    Both analytics should show the same number of students for the same class.
+                `, isConsistent ? 'success' : 'warning');
+
+            } catch (error) {
+                addResult('❌ Comparison Failed', `Error: ${error.message}`, 'warning');
+            }
+        }
+
+        async function testAdminView() {
+            try {
+                // Login as admin
+                const loginResult = await login('admin', 'admin123');
+                if (!loginResult.success) {
+                    throw new Error('Admin login failed');
+                }
+
+                adminToken = loginResult.data.token;
+
+                // Test K-Means as admin
+                const kmeansResponse = await fetch(`${API_BASE_URL}/analytics/kmeans-clustering`, {
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const kmeansData = await kmeansResponse.json();
+                
+                if (kmeansData.success && kmeansData.data?.data) {
+                    const students = kmeansData.data.data;
+                    const classes = [...new Set(students.map(s => s.kelas))];
+
+                    addResult('👨‍💼 Admin K-Means View', `
+                        Total Students (All Classes): ${students.length}<br>
+                        Classes Available: ${classes.join(', ')}<br>
+                        Total Classes: ${classes.length}<br>
+                        <br>
+                        Admin should see ALL students from ALL classes.
+                    `, 'info');
+                } else {
+                    addResult('⚠️ Admin K-Means', 'No data returned or error occurred', 'warning');
+                }
+
+            } catch (error) {
+                addResult('❌ Admin Test Failed', `Error: ${error.message}`, 'warning');
+            }
+        }
+    </script>
+</body>
+</html>

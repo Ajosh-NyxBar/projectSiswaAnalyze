@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Teacher Student Access</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 20px auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .test-section {
+            background: #f5f5f5;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+        .success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .results {
+            white-space: pre-wrap;
+            font-family: monospace;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Test Teacher Student Access</h1>
+    <p>This test will verify that teachers can only see students from their assigned class.</p>
+    
+    <div class="test-section">
+        <h3>Test Steps:</h3>
+        <ol>
+            <li>Login as admin and check teacher1's assigned class</li>
+            <li>Login as teacher1 and get students list</li>
+            <li>Add a new student to teacher's class (as admin)</li>
+            <li>Check if teacher can see the new student</li>
+        </ol>
+        <button onclick="runTest()">🚀 Run Test</button>
+        <button onclick="clearResults()">🧹 Clear Results</button>
+    </div>
+
+    <div id="results" class="results"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:3001/api';
+        let results = '';
+
+        function log(message) {
+            results += message + '\n';
+            document.getElementById('results').textContent = results;
+        }
+
+        function clearResults() {
+            results = '';
+            document.getElementById('results').textContent = '';
+        }
+
+        async function runTest() {
+            clearResults();
+            log('🧪 Starting Teacher Student Access Test...\n');
+
+            try {
+                // Test 1: Login as admin
+                log('1️⃣ Logging in as admin...');
+                const adminLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: 'admin',
+                        password: 'admin123'
+                    })
+                });
+
+                const adminLoginData = await adminLoginResponse.json();
+                if (!adminLoginData.success) {
+                    throw new Error('Admin login failed: ' + adminLoginData.error?.message);
+                }
+
+                log('✅ Admin login successful');
+                const adminToken = adminLoginData.data.token;
+
+                // Test 2: Check teacher1 details
+                log('\n2️⃣ Checking teacher1 details...');
+                const usersResponse = await fetch(`${API_BASE_URL}/users`, {
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const usersData = await usersResponse.json();
+                const teacher1 = usersData.data?.find(user => user.username === 'teacher1');
+                
+                if (!teacher1) {
+                    log('❌ teacher1 not found');
+                    return;
+                }
+
+                log(`✅ teacher1 found - Assigned Class: ${teacher1.assigned_class}`);
+                const teacherClass = teacher1.assigned_class;
+
+                // Test 3: Login as teacher1
+                log('\n3️⃣ Logging in as teacher1...');
+                const teacherLoginResponse = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: 'teacher1',
+                        password: 'teacher123'
+                    })
+                });
+
+                const teacherLoginData = await teacherLoginResponse.json();
+                if (!teacherLoginData.success) {
+                    throw new Error('Teacher login failed: ' + teacherLoginData.error?.message);
+                }
+
+                log('✅ Teacher login successful');
+                log(`✅ Teacher assigned class: ${teacherLoginData.data.user.assigned_class}`);
+                const teacherToken = teacherLoginData.data.token;
+
+                // Test 4: Get students as teacher
+                log('\n4️⃣ Getting students as teacher...');
+                const teacherStudentsResponse = await fetch(`${API_BASE_URL}/students`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const teacherStudentsData = await teacherStudentsResponse.json();
+                log('✅ Teacher students response:');
+                log(`   Success: ${teacherStudentsData.success}`);
+                log(`   Data Length: ${teacherStudentsData.data?.length || 0}`);
+                log(`   Message: ${teacherStudentsData.message || 'N/A'}`);
+
+                if (teacherStudentsData.data && teacherStudentsData.data.length > 0) {
+                    log('\n👥 Students visible to teacher:');
+                    teacherStudentsData.data.forEach((student, index) => {
+                        log(`   ${index + 1}. ${student.nama} (${student.nis}) - Kelas: ${student.kelas}`);
+                    });
+
+                    // Check if all students are from the assigned class
+                    const wrongClassStudents = teacherStudentsData.data.filter(s => s.kelas !== teacherClass);
+                    if (wrongClassStudents.length === 0) {
+                        log('✅ All students are from the correct assigned class');
+                    } else {
+                        log('❌ Found students from wrong classes: ' + wrongClassStudents.map(s => s.kelas).join(', '));
+                    }
+                } else {
+                    log('📭 No students found for this teacher');
+                }
+
+                // Test 5: Add a new student to teacher's class
+                log('\n5️⃣ Adding new student to teacher\'s class...');
+                const timestamp = Date.now().toString().slice(-4);
+                const newStudent = {
+                    nis: `TEST${timestamp}`,
+                    nama: `Test Student ${timestamp}`,
+                    kelas: teacherClass,
+                    tahunAjaran: '2024/2025'
+                };
+
+                const addStudentResponse = await fetch(`${API_BASE_URL}/students`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(newStudent)
+                });
+
+                const addStudentData = await addStudentResponse.json();
+                if (addStudentData.success) {
+                    log(`✅ New student added: ${newStudent.nama} (${newStudent.nis}) to class ${newStudent.kelas}`);
+                } else {
+                    log('❌ Failed to add student: ' + (addStudentData.error?.message || 'Unknown error'));
+                    return;
+                }
+
+                // Test 6: Check if teacher can see the new student
+                log('\n6️⃣ Checking if teacher can see the new student...');
+                const updatedStudentsResponse = await fetch(`${API_BASE_URL}/students`, {
+                    headers: {
+                        'Authorization': `Bearer ${teacherToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const updatedStudentsData = await updatedStudentsResponse.json();
+                const newStudentVisible = updatedStudentsData.data?.find(s => s.nis === newStudent.nis);
+                
+                if (newStudentVisible) {
+                    log(`\n✅ SUCCESS: Teacher can see new student ${newStudentVisible.nama} (${newStudentVisible.nis})`);
+                    log('🎉 Problem has been FIXED! Teacher can now see students from their assigned class.');
+                } else {
+                    log('\n❌ FAILED: Teacher cannot see the new student');
+                    log('❌ Problem still exists - teacher cannot see students from their class');
+                }
+
+                log('\n🎉 Test completed!');
+
+            } catch (error) {
+                log('❌ Test failed: ' + error.message);
+                console.error('Test error:', error);
+            }
+        }
+    </script>
+</body>
+</html>

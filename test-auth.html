@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Authentication</title>
+</head>
+<body>
+    <h1>Test Authentication</h1>
+    <div>
+        <h2>Login</h2>
+        <input type="text" id="username" placeholder="Username" value="admin">
+        <input type="password" id="password" placeholder="Password" value="admin123">
+        <button onclick="login()">Login</button>
+    </div>
+    
+    <div>
+        <h2>Create Student</h2>
+        <input type="text" id="nis" placeholder="NIS" value="2024031">
+        <input type="text" id="nama" placeholder="Nama" value="Test Student">
+        <input type="text" id="kelas" placeholder="Kelas" value="X-A">
+        <input type="text" id="tahunAjaran" placeholder="Tahun Ajaran" value="2024/2025">
+        <button onclick="createStudent()">Create Student</button>
+    </div>
+    
+    <div id="result"></div>
+
+    <script>
+        let token = null;
+        
+        async function login() {
+            try {
+                const response = await fetch('http://localhost:3001/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: document.getElementById('username').value,
+                        password: document.getElementById('password').value
+                    })
+                });
+                
+                const data = await response.json();
+                console.log('Login response:', data);
+                
+                if (data.success) {
+                    token = data.data.token;
+                    document.getElementById('result').innerHTML = 'Login successful! Token: ' + token.substring(0, 20) + '...';
+                } else {
+                    document.getElementById('result').innerHTML = 'Login failed: ' + JSON.stringify(data);
+                }
+            } catch (error) {
+                console.error('Login error:', error);
+                document.getElementById('result').innerHTML = 'Login error: ' + error.message;
+            }
+        }
+        
+        async function createStudent() {
+            if (!token) {
+                document.getElementById('result').innerHTML = 'Please login first!';
+                return;
+            }
+            
+            try {
+                const studentData = {
+                    nis: document.getElementById('nis').value,
+                    nama: document.getElementById('nama').value,
+                    kelas: document.getElementById('kelas').value,
+                    tahunAjaran: document.getElementById('tahunAjaran').value
+                };
+                
+                console.log('Creating student with data:', studentData);
+                
+                const response = await fetch('http://localhost:3001/api/students', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    },
+                    body: JSON.stringify(studentData)
+                });
+                
+                const data = await response.json();
+                console.log('Create student response:', data);
+                
+                document.getElementById('result').innerHTML = 'Response: ' + JSON.stringify(data, null, 2);
+            } catch (error) {
+                console.error('Create student error:', error);
+                document.getElementById('result').innerHTML = 'Create student error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
